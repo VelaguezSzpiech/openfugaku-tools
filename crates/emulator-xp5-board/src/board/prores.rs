@@ -25,7 +25,9 @@
 //! clears before it takes the interrupt. Each start codes one frame; the
 //! interrupt handler (0x14c1710) reads the error word and the size. The close
 //! writes mode 0 and waits for the idle bit; the driver leaves its handler
-//! installed until then and expects no further event.
+//! installed until then and expects no further event. Before it turns the
+//! block's clock off (0x14c223c) the driver waits for the idle bit and writes
+//! modes 2 and 0 without starting anything.
 //!
 //! # Limits
 //!
@@ -68,8 +70,10 @@ const COLOR: u64 = 0x5c;
 
 const OPENED: u32 = 1;
 const ENCODED: u32 = 1 << 4;
+const DECODER_OPENED: u32 = 1 << 8;
 const STATUS_BITS: u32 = 0x1_1111;
 const MODE_ENCODE: u32 = 1;
+const MODE_DECODE: u32 = 2;
 const INTERLACED: u32 = 1 << 8;
 const DECODE: u32 = 1 << 4;
 
@@ -229,14 +233,14 @@ impl Device for Prores {
                 self.update_irq(cx);
             }
             MODE => {
-                if value > MODE_ENCODE {
-                    return cx.fail(format!("xp5-prores: mode {value} is not modelled"));
-                }
+                self.state.pending |= match value {
+                    0 => 0,
+                    MODE_ENCODE => OPENED,
+                    MODE_DECODE => DECODER_OPENED,
+                    _ => return cx.fail(format!("xp5-prores: mode {value} is not modelled")),
+                };
                 self.set_word(MODE, value);
-                if value == MODE_ENCODE {
-                    self.state.pending |= OPENED;
-                    self.update_irq(cx);
-                }
+                self.update_irq(cx);
             }
             START => {
                 if value & 1 == 0 {
@@ -435,11 +439,28 @@ mod tests {
         assert_eq!(restored.save(), p.save());
     }
 
+    /// The driver pulses the decoder mode before it stops the clock
+    /// (0x14c223c); the encoder opens normally afterwards.
+    #[test]
+    fn a_decoder_mode_pulse_starts_nothing() {
+        let (mut h, mut p) = (host(), Prores::new(IRQ, 1000, gray).unwrap());
+        for mode in [MODE_DECODE, 0] {
+            assert_eq!(write(&mut p, &mut h, MODE, mode), None);
+            assert_eq!(read(&mut p, &mut h, IDLE), 1);
+        }
+        assert_eq!(read(&mut p, &mut h, STATUS), DECODER_OPENED);
+        assert!(h.irqs.iter().all(|(_, high)| !high));
+        assert_eq!(p.next_deadline(0), None);
+        open(&mut p, &mut h);
+    }
+
     #[test]
     fn unmodelled_work_is_refused() {
         let (mut h, mut p) = (host(), Prores::new(IRQ, 1000, gray).unwrap());
-        assert!(write(&mut p, &mut h, MODE, 2).is_some());
+        assert!(write(&mut p, &mut h, MODE, 3).is_some());
         assert!(start(&mut p, &mut h).is_some());
+        assert_eq!(write(&mut p, &mut h, MODE, MODE_DECODE), None);
+        assert!(write(&mut p, &mut h, START, DECODE | 1).is_some());
         assert!(write(&mut p, &mut h, 0x60, 1).is_some());
     }
 }
