@@ -5,13 +5,13 @@
 //! | register | use |
 //! |---|---|
 //! | +0x00 | bit 0: reset, reads 1 until the reset is done |
-//! | +0x04 | status, write one to clear: bit 0 encoder open, bit 4 frame encoded, bit 8 decoder open, bit 12 and bit 16 decoder events |
+//! | +0x04 | status, write one to clear: bit 0 encoder ready, bit 4 frame encoded, bit 8 decoder ready, bit 12 and bit 16 decoder events |
 //! | +0x08 | interrupt enable, the layout of +0x04 |
 //! | +0x0c | bit 0: idle |
 //! | +0x14 | encode error bits 3..0 |
 //! | +0x18 | bytes of the last encoded frame |
 //! | +0x1c | 0 closed, 1 encoder, 2 decoder |
-//! | +0x20 | bit 8 interlaced, bits 7..4 the profile: 0 Proxy, 1 LT, 2 422, 3 HQ |
+//! | +0x20 | bit 8 interlaced, bits 7..4 the profile: 0 HQ, 1 422, 2 LT, 3 Proxy |
 //! | +0x24 | bit 0 start, bit 4 decode |
 //! | +0x28, +0x2c | coded frame address, low word and bits 34..32 |
 //! | +0x30, +0x34 | luma address |
@@ -21,8 +21,10 @@
 //! | +0x54 | encoder identifier, first character in the top byte |
 //! | +0x5c | color primaries, transfer and matrix in bytes 3..1, frame rate code bits 7..4, aspect ratio bits 3..0 |
 //!
-//! Setting the encoder mode raises bit 0, which the driver polls for and
-//! clears before it takes the interrupt. Each start codes one frame; the
+//! Bit 0 says that the encoder takes a frame: setting the encoder mode raises
+//! it, which the driver polls for and clears before it takes the interrupt,
+//! and so does every coded frame. Its callback (0x14c2444) wakes the task that
+//! starts the next frame. Each start codes one frame; the
 //! interrupt handler (0x14c1710) reads the error word and the size. The close
 //! writes mode 0 and waits for the idle bit; the driver leaves its handler
 //! installed until then and expects no further event. Before it turns the
@@ -68,9 +70,9 @@ const CREATOR: u64 = 0x54;
 const UNKNOWN: u64 = 0x58;
 const COLOR: u64 = 0x5c;
 
-const OPENED: u32 = 1;
+const READY: u32 = 1;
 const ENCODED: u32 = 1 << 4;
-const DECODER_OPENED: u32 = 1 << 8;
+const DECODER_READY: u32 = 1 << 8;
 const STATUS_BITS: u32 = 0x1_1111;
 const MODE_ENCODE: u32 = 1;
 const MODE_DECODE: u32 = 2;
@@ -132,10 +134,10 @@ impl Prores {
             return Err("interlaced frames are not modelled".into());
         }
         let profile = match format >> 4 & 0xf {
-            0 => Profile::Proxy,
-            1 => Profile::Lt,
-            2 => Profile::Standard,
-            3 => Profile::Hq,
+            0 => Profile::Hq,
+            1 => Profile::Standard,
+            2 => Profile::Lt,
+            3 => Profile::Proxy,
             other => return Err(format!("profile {other} is not modelled")),
         };
         let size = self.word(DIMENSIONS);
@@ -235,8 +237,8 @@ impl Device for Prores {
             MODE => {
                 self.state.pending |= match value {
                     0 => 0,
-                    MODE_ENCODE => OPENED,
-                    MODE_DECODE => DECODER_OPENED,
+                    MODE_ENCODE => READY,
+                    MODE_DECODE => DECODER_READY,
                     _ => return cx.fail(format!("xp5-prores: mode {value} is not modelled")),
                 };
                 self.set_word(MODE, value);
@@ -276,7 +278,7 @@ impl Device for Prores {
         }
         self.state.frames += 1;
         self.set_word(CODED_SIZE, size);
-        self.state.pending |= ENCODED;
+        self.state.pending |= ENCODED | READY;
         self.update_irq(cx);
     }
     fn next_deadline(&self, _now: u64) -> Option<u64> {
@@ -379,16 +381,16 @@ mod tests {
             (CREATOR, 0x4655_4a49),
             (UNKNOWN, 0x10),
             (COLOR, 0x0101_0143),
-            (FORMAT, 3 << 4),
+            (FORMAT, 0),
             (PITCH, 0x400),
-            (ENABLE, OPENED | ENCODED),
+            (ENABLE, READY | ENCODED),
             (MODE, MODE_ENCODE),
         ] {
             assert_eq!(write(p, h, register, value), None, "{register:#x}");
         }
         assert_eq!(read(p, h, RESET), 0);
-        assert_eq!(read(p, h, STATUS), OPENED);
-        assert_eq!(write(p, h, STATUS, OPENED), None);
+        assert_eq!(read(p, h, STATUS), READY);
+        assert_eq!(write(p, h, STATUS, READY), None);
         assert_eq!(read(p, h, STATUS), 0);
     }
     /// The driver's frame start (0x14c1b54).
@@ -413,14 +415,14 @@ mod tests {
         p.advance(&mut cx);
         assert_eq!(cx.refusal(), None);
         assert_eq!(h.irqs.last(), Some(&(IRQ, true)));
-        assert_eq!(read(&mut p, &mut h, STATUS), ENCODED);
+        assert_eq!(read(&mut p, &mut h, STATUS), ENCODED | READY);
         assert_eq!(read(&mut p, &mut h, ENCODE_ERROR), 0);
         let size = read(&mut p, &mut h, CODED_SIZE);
         let at = (OUT_AT - RAM) as usize;
         assert_eq!(h.ram[at..at + 4], size.to_be_bytes());
         assert_eq!(&h.ram[at + 4..at + 8], b"icpf");
         assert_eq!(&h.ram[at + 12..at + 16], b"FUJI");
-        assert_eq!(write(&mut p, &mut h, STATUS, ENCODED), None);
+        assert_eq!(write(&mut p, &mut h, STATUS, ENCODED | READY), None);
         assert_eq!(h.irqs.last(), Some(&(IRQ, false)));
         assert_eq!(write(&mut p, &mut h, MODE, 0), None);
         assert_eq!(read(&mut p, &mut h, IDLE), 1);
@@ -448,7 +450,7 @@ mod tests {
             assert_eq!(write(&mut p, &mut h, MODE, mode), None);
             assert_eq!(read(&mut p, &mut h, IDLE), 1);
         }
-        assert_eq!(read(&mut p, &mut h, STATUS), DECODER_OPENED);
+        assert_eq!(read(&mut p, &mut h, STATUS), DECODER_READY);
         assert!(h.irqs.iter().all(|(_, high)| !high));
         assert_eq!(p.next_deadline(0), None);
         open(&mut p, &mut h);
