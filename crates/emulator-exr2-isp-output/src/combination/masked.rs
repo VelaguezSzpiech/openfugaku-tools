@@ -9,7 +9,12 @@
 //! the mask of the input window. Where a tile's last pixels need the mask byte
 //! after that, they read the one 8 before it: stock's driver gives the last
 //! strip of a wide picture an input window no wider than its output.
-//! A third source and a mask at full scale were not measured and refuse.
+//! Three sources (control 0x33) were measured only on 32 x 64 rasters on the
+//! X-E2S (2026-11-30): the third source is not added as a residual; the output
+//! differs from the two-source law by the blend term itself a second time, so
+//! out = s0 + 2 * (s1 - s0) * w / 256, clamped. The third source's raster is
+//! validated but its bytes do not enter that measured law. A mask at full
+//! scale was not measured and refuses.
 use super::{Prepared, read_rows};
 use fujimod_emulator_devices::Cx;
 use fujimod_emulator_imaging::exr2_isp::dma::{MAX_BYTES, Raster};
@@ -18,6 +23,7 @@ pub(super) fn prepare(cx: &Cx<'_>, word: impl Fn(u16) -> u32) -> Result<Prepared
     let control = word(4);
     let source_count = match control & !0x3000 {
         0x23 => 2,
+        0x33 => 3,
         _ => 0,
     };
     let scale = 1usize << ((control >> 12) & 3);
@@ -42,8 +48,8 @@ pub(super) fn prepare(cx: &Cx<'_>, word: impl Fn(u16) -> u32) -> Result<Prepared
         || format & !0x70007000 != 0
         || input_alignment > 16
         || output_alignment > 16
-        || word(0x20) != 0
-        || word(0x24) != 0
+        || source_count == 2 && (word(0x20) != 0 || word(0x24) != 0)
+        || source_count == 3 && word(0x20) == 0
         || word(0x40) != 0
         || word(0x4c) != 0
     {
@@ -86,11 +92,15 @@ pub(super) fn prepare(cx: &Cx<'_>, word: impl Fn(u16) -> u32) -> Result<Prepared
         {
             return Err("misaligned or partially overlapping combination mask-blend source".into());
         }
-        bytes += width * height * 2;
-        if bytes > MAX_BYTES {
-            return Err("combination mask-blend staging exceeds bound".into());
+        // The third source's bytes do not enter the measured three-source law,
+        // so they are neither read nor staged.
+        if offset != 0x20 {
+            bytes += width * height * 2;
+            if bytes > MAX_BYTES {
+                return Err("combination mask-blend staging exceeds bound".into());
+            }
+            sources.push(read_rows(cx, source, width * 2)?);
         }
-        sources.push(read_rows(cx, source, width * 2)?);
     }
     let mask_width = width / scale;
     let mask = raster(0x28, mask_width, height / scale, 1)?;
@@ -131,11 +141,15 @@ pub(super) fn prepare(cx: &Cx<'_>, word: impl Fn(u16) -> u32) -> Result<Prepared
         for x in (0..width).step_by(2) {
             for component in 0..4 {
                 let offset = y * width * 2 + (x / 2) * 4 + component;
-                let w = weight(x + usize::from(component == 1), y);
-                pixels[offset] = ((u16::from(sources[0][offset]) * (256 - w)
-                    + u16::from(sources[1][offset]) * w
-                    + 128)
-                    >> 8) as u8;
+                let w = i32::from(weight(x + usize::from(component == 1), y));
+                let s0 = i32::from(sources[0][offset]);
+                let s1 = i32::from(sources[1][offset]);
+                let value = if source_count == 3 {
+                    (s0 * 256 + 2 * (s1 - s0) * w + 128) >> 8
+                } else {
+                    (s0 * (256 - w) + s1 * w + 128) >> 8
+                };
+                pixels[offset] = value.clamp(0, 255) as u8;
             }
         }
     }
@@ -332,10 +346,65 @@ pub(super) mod tests {
         assert_eq!(!crc, 872122874);
     }
     #[test]
+    fn three_sources_add_the_blend_term_twice() {
+        let (mut host, mut words) = fixture();
+        // A constant 64 mask gives every pixel weight 64.
+        host.ram[0x40000..0x40040].fill(64);
+        for y in 0..4 {
+            host.ram[0x50000 + y * 16..0x50010 + y * 16].fill(0x80);
+        }
+        words.insert(4, 0x1033);
+        words.insert(0x20, 0x50000);
+        words.insert(0x24, 8);
+        let result = prepare(&host.cx(), |o| words.get(&o).copied().unwrap_or(0)).unwrap();
+        for y in 0..4 {
+            for x in (0..8).step_by(2) {
+                for component in 0..4 {
+                    let offset = y * 16 + (x / 2) * 4 + component;
+                    let s0 = i32::from(host.ram[0x10000 + offset]);
+                    let s1 = i32::from(host.ram[0x20000 + offset]);
+                    let expected = ((s0 * 256 + 2 * (s1 - s0) * 64 + 128) >> 8).clamp(0, 255);
+                    assert_eq!(i32::from(result.pixels[offset]), expected, "byte {offset}");
+                }
+            }
+        }
+        assert_eq!(result.bytes, 4 * 8 * 2 * 3 + 2 * 4);
+        assert!(host.effects.is_empty());
+    }
+    /// The X100T REC ADV MODE FILTER job (X100T 1.11, walkthrough 2026-12-28):
+    /// 496 x 480 pixels at scale 2, pitch 720, input window 512 and output
+    /// window 496, format 0x20004000, three sources.
+    #[test]
+    fn x100t_three_source_choice_screen_job_is_accepted() {
+        let mut host = TestHost::new();
+        host.ram.resize(0x400000, 0);
+        let words = BTreeMap::from([
+            (4, 0x1033),
+            (0x10, 0x10000),
+            (0x14, 0x2d0),
+            (0x18, 0xb0000),
+            (0x1c, 0x2d0),
+            (0x20, 0x150000),
+            (0x24, 0x2d0),
+            (0x28, 0x1f0000),
+            (0x2c, 0x2d0),
+            (0x30, 0x290000),
+            (0x34, 0x2d0),
+            (0x38, 0x01e001f0),
+            (0x3c, 0x01f00200),
+            (0xd0, 0x20004000),
+        ]);
+        let result = prepare(&host.cx(), |o| words.get(&o).copied().unwrap_or(0)).unwrap();
+        assert_eq!(result.pixels.len(), 496 * 480 * 2);
+        assert_eq!(result.bytes, 496 * 480 * 2 * 3 + 248 * 240);
+        assert_eq!(result.destination.pitch, 1440);
+        assert!(host.effects.is_empty());
+    }
+    #[test]
     fn unsupported_source_count_bad_scale_and_output_mask_alias_refuse() {
         for (offset, value) in [
             (0x20, 0x50000),
-            (4, 0x1033),
+            (4, 0x3033),
             (4, 0x0023),
             (4, 0x3023),
             (4, 0x1043),
