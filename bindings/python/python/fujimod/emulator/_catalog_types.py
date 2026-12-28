@@ -4746,6 +4746,12 @@ class NamedSettingWrite(TypedDict, total=False):
     store: Required[str]
 
 
+class NandConfiguration(TypedDict, total=False):
+    offset: Required[int]
+    sha256: Required[str]
+    size: Required[int]
+
+
 class NandGeometry(TypedDict, total=False):
     bytes: Required[int]
     page_bytes: Required[int]
@@ -5471,6 +5477,7 @@ PhysicalControls = TypedDict(
         "id": Required["str"],
         "ladders": NotRequired["list[ControlLadder]"],
         "manual": Required["ManualReference"],
+        "nand_configuration": NotRequired["dict[str, NandConfiguration]"],
         "schema": Required["int"],
     },
     total=False,
