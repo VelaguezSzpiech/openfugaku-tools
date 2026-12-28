@@ -795,7 +795,7 @@ pub fn windows_from_blocks(
                     | "imaging-resz" => "delay_us",
                     "imaging-rifp-io" => "queue_completion_us",
                     "imaging-buffer" => "completion_us",
-                    "xp5-codec" => "run_ticks",
+                    "xp5-codec" | "xp5-prores" => "run_ticks",
                     _ => {
                         return Err(format!(
                             "block {}: {kind} takes no completion latency",
@@ -2282,6 +2282,15 @@ fn block_window(
                 })?)),
             );
             "xp5-codec"
+        }
+        BlockDevice::ProresEncoder { .. } => {
+            options.insert(
+                "irq".into(),
+                integer(u64::from(irq("irq").ok_or_else(|| {
+                    format!("block {} declares no interrupt", block.id)
+                })?)),
+            );
+            "xp5-prores"
         }
         BlockDevice::ImagingBuffer { .. } => "imaging-buffer",
         BlockDevice::Xp5ImagingStatistics { .. } => {
