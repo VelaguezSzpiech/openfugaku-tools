@@ -26,7 +26,7 @@
         ]
       },
       "execution_clock": {
-        "basis": "Estimated, not measured, as on the X-E4 and X-S10: a Cortex-A7 at roughly 1.2 GHz against the 54 MHz device tick gives about 22 instructions per tick at one instruction per cycle, and those bodies run 6.",
+        "basis": "Estimated, not measured on this body. An X-T3, also X-Processor 4, runs its Cortex-A7 at about 593 MHz when active, about 11 cycles per 54 MHz device tick. The X-E4 and X-S10 run 6 instructions per tick.",
         "instructions_per_tick": [
           6,
           1
