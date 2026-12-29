@@ -3555,6 +3555,7 @@ dependencies = [
  "fujimod-emulator-imaging",
  "fujimod-emulator-ip",
  "fujimod-emulator-parts-lens",
+ "fujimod-emulator-parts-usb",
  "fujimod-emulator-storage",
  "fujimod-framebuffer",
  "fujimod-perf",
