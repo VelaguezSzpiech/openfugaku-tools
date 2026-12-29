@@ -440,11 +440,14 @@ impl Loaded {
         Ok(())
     }
 
-    /// Delay placement until an explicitly declared guest readiness word is set.
+    /// Delay placement until an explicitly declared guest readiness word is set. `excluded` is
+    /// the startup memory the reservations must avoid and `protected` the discovery stubs the
+    /// hook sites must miss; both are checked when the payload is written at the ready word.
     pub fn advance(
         &mut self,
         machine: &dyn Machine,
         now: u64,
+        excluded: &[(u64, u64)],
         protected: &[u64],
     ) -> Result<(), String> {
         if !self.placed {
@@ -460,7 +463,7 @@ impl Loaded {
                     ));
                 }
             }
-            self.place(machine, &[], protected)?;
+            self.place(machine, excluded, protected)?;
         }
         self.attach_if_ready(machine, now)
     }
