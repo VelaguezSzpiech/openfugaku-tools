@@ -104,9 +104,11 @@ impl Projection {
         }
         let original = [frame.frame.width, frame.frame.height];
         let scene = if dimensions == original {
-            self.scenes.full_scene(&frame.frame, frame.response_matrix())?
+            self.scenes
+                .full_scene(&frame.frame, frame.response_matrix())?
         } else {
-            self.scenes.binned_scene(&frame.frame, dimensions, frame.response_matrix())?
+            self.scenes
+                .binned_scene(&frame.frame, dimensions, frame.response_matrix())?
         };
         let shift = frame
             .focus_shift_mm
@@ -296,7 +298,9 @@ impl Projection {
             return Ok(());
         }
         let dimensions = [frame.frame.width, frame.frame.height];
-        let scene = self.scenes.full_scene(&frame.frame, frame.response_matrix())?;
+        let scene = self
+            .scenes
+            .full_scene(&frame.frame, frame.response_matrix())?;
         let mut prepared = self.prepared.lock().map_err(|_| "optical cache poisoned")?;
         let coordinates = match &*prepared {
             Some(old)

@@ -528,7 +528,10 @@ impl Phone {
                     offered: requested, ..
                 },
             ) if *requested == offered => {
-                self.lease_options = packet.options().map(|option| (option.kind, option.data.to_vec())).collect();
+                self.lease_options = packet
+                    .options()
+                    .map(|option| (option.kind, option.data.to_vec()))
+                    .collect();
                 self.dhcp = Dhcp::Bound {
                     address: offered,
                     server,

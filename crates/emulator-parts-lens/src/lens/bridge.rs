@@ -222,7 +222,9 @@ impl Bridge {
             self.clocked_units = Some(units);
             units
         } else {
-            self.clocked_units.take().map_or(units, |fine| fine.min(units))
+            self.clocked_units
+                .take()
+                .map_or(units, |fine| fine.min(units))
         };
         let delta = edges
             .checked_mul(units)
@@ -361,11 +363,18 @@ mod tests {
         // host pulse at division 8, for 12 units.
         let mut b = bridge(Some([-109, 0]), -54).unwrap();
         let clocked = Configuration {
-            clock: Some(Pwm { period: 1, counts: 2, duty: 1 }),
+            clock: Some(Pwm {
+                period: 1,
+                counts: 2,
+                duty: 1,
+            }),
             ..moving(false)
         };
         b.step(clocked, 11).unwrap();
-        let pulse = Configuration { divider: 8, ..moving(false) };
+        let pulse = Configuration {
+            divider: 8,
+            ..moving(false)
+        };
         b.step(pulse, 1).unwrap();
         assert_eq!(b.position(), -42);
         // Without a clocked motion before it, a pulse keeps its own size.

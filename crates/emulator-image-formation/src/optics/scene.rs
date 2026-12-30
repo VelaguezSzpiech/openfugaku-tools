@@ -391,13 +391,13 @@ impl Row<'_> {
                 let a = (&row[x - radius], &row[x + radius + 1]);
                 let mut result = [0; 3];
                 if fraction == 0 {
-                    for c in 0..3 {
-                        result[c] = ((u64::from(a.1[c] - a.0[c]) + radius as u64) / inner) as u16;
+                    for (c, value) in result.iter_mut().enumerate() {
+                        *value = ((u64::from(a.1[c] - a.0[c]) + radius as u64) / inner) as u16;
                     }
                 } else {
                     let b = (&row[x - radius - 1], &row[x + radius + 2]);
-                    for c in 0..3 {
-                        result[c] = blend(
+                    for (c, value) in result.iter_mut().enumerate() {
+                        *value = blend(
                             (u64::from(a.1[c] - a.0[c]) + radius as u64) / inner,
                             fraction,
                             (u64::from(b.1[c] - b.0[c]) + radius as u64 + 1) / outer,
@@ -467,14 +467,17 @@ pub(super) fn blend(inner: u64, fraction: u32, outer: u64) -> u16 {
 mod tests {
     use super::*;
     fn rgb(bytes: Vec<u8>, dimensions: [usize; 2]) -> Scene {
-        Scene::new(Arc::new(
-            Frame::new(
-                dimensions[0],
-                dimensions[1],
-                FramePixels::Rgb24(bytes.into()),
-            )
-            .unwrap(),
-        ), None)
+        Scene::new(
+            Arc::new(
+                Frame::new(
+                    dimensions[0],
+                    dimensions[1],
+                    FramePixels::Rgb24(bytes.into()),
+                )
+                .unwrap(),
+            ),
+            None,
+        )
         .unwrap()
     }
     #[test]
@@ -580,12 +583,12 @@ mod tests {
             0.700, 0.182, 0.118, 0.090, 0.663, 0.247, 0.001, 0.259, 0.740,
         ];
         let frame = |bytes: [u8; 3]| {
-            Arc::new(
-                Frame::new(1, 1, FramePixels::Rgb24(bytes.to_vec().into())).unwrap(),
-            )
+            Arc::new(Frame::new(1, 1, FramePixels::Rgb24(bytes.to_vec().into())).unwrap())
         };
         let plain_grey = Scene::new(frame([128; 3]), None).unwrap().linear(0, 0);
-        let grey = Scene::new(frame([128; 3]), Some(matrix)).unwrap().linear(0, 0);
+        let grey = Scene::new(frame([128; 3]), Some(matrix))
+            .unwrap()
+            .linear(0, 0);
         assert_eq!(grey, plain_grey);
         assert!(grey.iter().all(|&v| v == grey[0]));
         let plain_green = Scene::new(frame([40, 150, 50]), None).unwrap().linear(0, 0);

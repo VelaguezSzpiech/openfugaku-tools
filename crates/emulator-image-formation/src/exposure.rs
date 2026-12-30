@@ -464,8 +464,7 @@ impl ExposedFrame {
             FramePixels::Rgb24(p) => {
                 let at = (sy * f.width + sx) * 3;
                 if let Some(matrix) = self.response_matrix {
-                    let light: [f64; 3] =
-                        std::array::from_fn(|k| SRGB_LINEAR[p[at + k] as usize]);
+                    let light: [f64; 3] = std::array::from_fn(|k| SRGB_LINEAR[p[at + k] as usize]);
                     let signal: [f64; 3] = std::array::from_fn(|c| {
                         let row = &matrix[c * 3..c * 3 + 3];
                         (light[0] * row[0] + light[1] * row[1] + light[2] * row[2])
@@ -479,13 +478,7 @@ impl ExposedFrame {
                 }
                 if let Some(noise) = self.noise_response() {
                     std::array::from_fn(|c| {
-                        adc(
-                            self.signal[c][p[at + c] as usize],
-                            Some(noise),
-                            sx,
-                            sy,
-                            c,
-                        )
+                        adc(self.signal[c][p[at + c] as usize], Some(noise), sx, sy, c)
                     })
                 } else {
                     std::array::from_fn(|c| self.response[c][p[at + c] as usize])
@@ -714,9 +707,10 @@ mod tests {
         let spread = |v: [u16; 3]| v.iter().max().unwrap() - v.iter().min().unwrap();
         assert!(muted[1] < plain[1]);
         assert!(spread(muted) < spread(plain));
-        frames.lock().unwrap().set_frame(
-            Frame::new(1, 1, FramePixels::Rgb24(vec![128, 128, 128].into())).unwrap(),
-        );
+        frames
+            .lock()
+            .unwrap()
+            .set_frame(Frame::new(1, 1, FramePixels::Rgb24(vec![128, 128, 128].into())).unwrap());
         let grey = |matrix| {
             ExposedFrame::capture(&frames, &exposure, &aperture, calibration(matrix))
                 .unwrap()

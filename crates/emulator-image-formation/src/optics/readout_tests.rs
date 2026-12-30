@@ -202,7 +202,10 @@ fn scene_prefix_and_readout_memos_use_complete_physical_keys() {
     ));
     let mut d = exposure(frame.clone(), 0.0005);
     p.prepare_readout(&mut d, 0.6, grid, window).unwrap();
-    assert!(Arc::ptr_eq(&scene, &p.scenes.full_scene(&frame, None).unwrap()));
+    assert!(Arc::ptr_eq(
+        &scene,
+        &p.scenes.full_scene(&frame, None).unwrap()
+    ));
     assert!(!Arc::ptr_eq(
         &linear,
         &p.prepared.lock().unwrap().as_ref().unwrap().linear
@@ -210,7 +213,10 @@ fn scene_prefix_and_readout_memos_use_complete_physical_keys() {
     let mut e = exposure(frame.clone(), 0.0005);
     p.prepare_readout(&mut e, 0.6, grid, [2000, 1000, 240, 160])
         .unwrap();
-    assert!(Arc::ptr_eq(&scene, &p.scenes.full_scene(&frame, None).unwrap()));
+    assert!(Arc::ptr_eq(
+        &scene,
+        &p.scenes.full_scene(&frame, None).unwrap()
+    ));
     assert_ne!(e.filtered.as_ref().unwrap().materialize().len(), 0);
 }
 #[test]
