@@ -1288,9 +1288,9 @@
                       }
                     ],
                     "focus": {
-                      "infinity_position": -105,
+                      "infinity_position": -192,
                       "output": "lens_focus",
-                      "steps_per_mm": 267.0
+                      "steps_per_mm": 428.8
                     },
                     "gpio": "serial_gpio",
                     "nd": {
@@ -1962,7 +1962,7 @@
                     11.313708498984761
                   ],
                   [
-                    -11,
+                    -18,
                     16.0
                   ]
                 ]
@@ -2717,7 +2717,7 @@
             "pin": 6
           },
           "travel_limits": [
-            -109,
+            -102,
             0
           ]
         },
@@ -4195,14 +4195,14 @@
           }
         },
         "focus_axis": {
-          "infinity_position": -105,
+          "infinity_position": -192,
           "output": "lens_focus",
-          "steps_per_mm": 267.0
+          "steps_per_mm": 428.8
         },
         "iris_mechanics": {
           "boundary": "end_stop",
           "travel_limits": [
-            -109,
+            -102,
             0
           ]
         },
@@ -4235,7 +4235,7 @@
               11.313708498984761
             ],
             [
-              -11.0,
+              -18.0,
               16.0
             ]
           ]
