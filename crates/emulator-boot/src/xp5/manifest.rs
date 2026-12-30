@@ -512,6 +512,40 @@ mod tests {
     }
 
     #[test]
+    fn xh2_boot_attaches_the_x_mount_lens_to_ssp0() {
+        for firmware in ["xh2-530", "xh2-533"] {
+            let state = BootState::for_firmware(firmware, None)
+                .unwrap()
+                .with_catalog_windows(
+                    &fujimod_catalog_resolution::ResolvedConfiguration::bundled(firmware).unwrap(),
+                )
+                .unwrap();
+            let lens = state
+                .device
+                .iter()
+                .find(|window| window.base == 0xff91_0000)
+                .expect("X-H2 lens bus");
+            assert_eq!(lens.kind, "pl022", "{firmware}");
+            let wire = &lens.options["wire"];
+            assert_eq!(wire["kind"].as_str(), Some("x-mount-lens"), "{firmware}");
+            assert_eq!(wire["lens"].as_str(), Some("xf18-55"), "{firmware}");
+            let pad = |key: &str| {
+                let pin = &wire[key];
+                (pin["port"].as_integer(), pin["pin"].as_integer())
+            };
+            assert_eq!(pad("detect"), (Some(0), Some(11)), "{firmware}");
+            assert_eq!(pad("ready"), (Some(14), Some(1)), "{firmware}");
+            assert_eq!(wire["ready_mux"].as_integer(), Some(3), "{firmware}");
+            assert_eq!(wire["ready_low_line"].as_integer(), Some(131), "{firmware}");
+            assert_eq!(
+                wire["ready_high_line"].as_integer(),
+                Some(115),
+                "{firmware}"
+            );
+        }
+    }
+
+    #[test]
     fn every_bundled_manifest_marks_its_dram_from_zero() {
         for (firmware, end) in [
             ("x100vi-131", 0xc000_0000),
