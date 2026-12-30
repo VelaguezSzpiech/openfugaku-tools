@@ -104,9 +104,9 @@ impl Projection {
         }
         let original = [frame.frame.width, frame.frame.height];
         let scene = if dimensions == original {
-            self.scenes.full_scene(&frame.frame)?
+            self.scenes.full_scene(&frame.frame, frame.response_matrix())?
         } else {
-            self.scenes.binned_scene(&frame.frame, dimensions)?
+            self.scenes.binned_scene(&frame.frame, dimensions, frame.response_matrix())?
         };
         let shift = frame
             .focus_shift_mm
@@ -296,7 +296,7 @@ impl Projection {
             return Ok(());
         }
         let dimensions = [frame.frame.width, frame.frame.height];
-        let scene = self.scenes.full_scene(&frame.frame)?;
+        let scene = self.scenes.full_scene(&frame.frame, frame.response_matrix())?;
         let mut prepared = self.prepared.lock().map_err(|_| "optical cache poisoned")?;
         let coordinates = match &*prepared {
             Some(old)
@@ -627,7 +627,7 @@ pub(crate) fn bin_exposure(
     if !projects(&frame.frame) {
         return Ok(());
     }
-    let scene = scenes.binned_scene(&frame.frame, dimensions)?;
+    let scene = scenes.binned_scene(&frame.frame, dimensions, frame.response_matrix())?;
     let linear: Vec<_> = (0..dimensions[1])
         .flat_map(|y| (0..dimensions[0]).map(move |x| (x, y)))
         .map(|(x, y)| scene.linear(x, y))
@@ -677,6 +677,7 @@ mod tests {
                 reference_white: [256; 3],
                 saturation_lux_seconds: 1.,
                 color_sample_weights: [2, 5, 2],
+                response_matrix: None,
             },
         )
         .unwrap()
@@ -962,6 +963,7 @@ mod tests {
                 reference_white: [256; 3],
                 saturation_lux_seconds: 1.,
                 color_sample_weights: [2, 5, 2],
+                response_matrix: None,
             },
         )
         .unwrap();
@@ -1041,6 +1043,7 @@ mod tests {
                     reference_white: [606, 302, 421],
                     saturation_lux_seconds: 1.,
                     color_sample_weights: [2, 5, 2],
+                    response_matrix: None,
                 },
             )
             .unwrap();

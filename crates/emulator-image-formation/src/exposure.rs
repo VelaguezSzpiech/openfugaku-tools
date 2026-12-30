@@ -117,6 +117,8 @@ pub struct ExposedFrame {
     pub exposure: Exposure,
     pub aperture_squared: f64,
     pub color_sample_weights: [u8; 3],
+    /// Linear sRGB to white-balanced sensor RGB response, when declared.
+    response_matrix: Option<[f64; 9]>,
     response: [[u16; 256]; 3],
     /// Pre-quantized sRGB input in ADC units. Charge-noise sampling consumes
     /// the unrounded signal, so this replaces per-pixel color conversion while
@@ -131,6 +133,9 @@ pub struct ExposedFrame {
     closed: bool,
 }
 impl ExposedFrame {
+    pub(super) fn response_matrix(&self) -> Option<[f64; 9]> {
+        self.response_matrix
+    }
     pub(super) fn noise_response(&self) -> NoiseResponse {
         self.frame
             .noise
@@ -222,6 +227,7 @@ impl ExposedFrame {
             exposure,
             aperture_squared,
             calibration.color_sample_weights,
+            calibration.response_matrix,
             response_scale,
         )
     }
@@ -246,6 +252,7 @@ impl ExposedFrame {
             },
             1.,
             calibration.color_sample_weights,
+            None,
             response,
         )
     }
@@ -255,6 +262,7 @@ impl ExposedFrame {
         exposure: Exposure,
         aperture_squared: f64,
         color_sample_weights: [u8; 3],
+        response_matrix: Option<[f64; 9]>,
         response_scale: [f64; 3],
     ) -> Result<Self, String> {
         if response_scale.iter().any(|v| !v.is_finite() || *v < 0.) {
@@ -268,6 +276,7 @@ impl ExposedFrame {
             exposure,
             aperture_squared,
             color_sample_weights,
+            response_matrix,
             response,
             signal,
             response_scale,
@@ -310,6 +319,7 @@ impl ExposedFrame {
                 self.exposure,
                 self.aperture_squared,
                 self.color_sample_weights,
+                self.response_matrix,
                 response,
                 self.response_scale,
                 self.focus_shift_mm,
@@ -333,6 +343,7 @@ impl ExposedFrame {
             exposure,
             aperture_squared,
             color_sample_weights,
+            response_matrix,
             response,
             response_scale,
             focus_shift_mm,
@@ -343,6 +354,7 @@ impl ExposedFrame {
             Exposure,
             f64,
             [u8; 3],
+            Option<[f64; 9]>,
             Vec<u16>,
             [f64; 3],
             Option<f64>,
@@ -357,6 +369,7 @@ impl ExposedFrame {
             || !aperture_squared.is_finite()
             || aperture_squared <= 0.
             || color_sample_weights.contains(&0)
+            || response_matrix.is_some_and(|matrix| matrix.iter().any(|v| !v.is_finite()))
             || response.len() != 768
             || response.iter().any(|v| *v > 16383)
             || response_scale.iter().any(|v| !v.is_finite() || *v < 0.)
@@ -390,6 +403,7 @@ impl ExposedFrame {
             exposure,
             aperture_squared,
             color_sample_weights,
+            response_matrix,
             response: std::array::from_fn(|c| std::array::from_fn(|i| response[c * 256 + i])),
             signal: signal_table(response_scale),
             response_scale,
@@ -610,6 +624,7 @@ mod tests {
                     reference_white: [256; 3],
                     saturation_lux_seconds: 1.,
                     color_sample_weights: [2, 5, 2],
+                    response_matrix: None,
                 },
             )
             .unwrap()
@@ -638,6 +653,7 @@ mod tests {
             reference_white: [256; 3],
             saturation_lux_seconds: 1.,
             color_sample_weights: [2, 5, 2],
+            response_matrix: None,
         };
         let shot = || ExposedFrame::capture(&frames, &e, &a, c).unwrap().unwrap();
         let first = shot();
@@ -686,6 +702,7 @@ mod mosaic_tests {
             reference_white: [256; 3],
             saturation_lux_seconds: 1.,
             color_sample_weights: [2, 5, 2],
+            response_matrix: None,
         }
     }
     /// A mosaic whose radiance is the raw counts under the recorded exposure,
