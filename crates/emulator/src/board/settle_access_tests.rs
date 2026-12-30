@@ -769,6 +769,10 @@ fn a64_board(probe: Arc<Mutex<Probe>>, stable: bool) -> Board {
 fn run_a64(quantum: usize, windows: &[u64], stable: bool, fast_forward: bool) -> Outcome {
     let probe = Arc::new(Mutex::new(Probe::default()));
     let mut board = a64_board(probe.clone(), stable);
+    // Pin the verification period on the struct: an environment variable would
+    // be process-wide, which AGENTS.md keeps out of library behaviour, so the
+    // test sets the field itself.
+    board.state.borrow_mut().settled.verify = 1;
     board.set_poll_loops(fast_forward).unwrap();
     for &window in windows {
         board.run_until(window, quantum).unwrap();
@@ -1105,9 +1109,9 @@ fn settled_cadence_fires_once_per_period() {
 
 /// The recompute cadence changes the cost of a skipped observer entry, never
 /// its outcome: the same program with the period pinned to 1 (verify every
-/// skip) and to 0 (never verify) must agree on every observable the tests
-/// compare, and the never-verify run must still complete. The debug default
-/// samples, so this exercises the sampled path here rather than in production.
+/// skip), to 1021 (the debug default) and to 0 (never verify) must agree on
+/// every observable the tests compare, and the never-verify run must still
+/// complete. Period 1021 exercises the sampled path.
 #[test]
 fn verification_cadence_changes_no_outcome() {
     let board = move |backend, probe| m4_board(backend, probe, true, &PROGRAM);
@@ -1124,6 +1128,18 @@ fn verification_cadence_changes_no_outcome() {
         false,
         1,
     );
+    let sampled = run_m4_with_verify(
+        &board,
+        Default::default(),
+        1,
+        true,
+        &[40_000],
+        true,
+        ExecutionPolicy::Exact,
+        false,
+        false,
+        1021,
+    );
     let never = run_m4_with_verify(
         &board,
         Default::default(),
@@ -1138,16 +1154,21 @@ fn verification_cadence_changes_no_outcome() {
     );
     // The run must skip enough to exercise a sampled period, not only verify.
     assert!(every.skips > 1021, "skips {}", every.skips);
-    assert_eq!(never.registers, every.registers);
-    assert!(never.state == every.state, "board state differs");
-    assert_eq!(never.accesses, every.accesses);
-    assert_eq!(never.served, every.served);
-    assert_eq!(never.left_out, every.left_out);
-    assert_eq!((never.skips, never.full), (every.skips, every.full));
-    assert_eq!(never.checkpoint, every.checkpoint);
-    assert_eq!(never.register_access_calls, every.register_access_calls);
-    assert_eq!(
-        never.published_fast_read_hits,
-        every.published_fast_read_hits
-    );
+    for (label, got) in [("sampled", &sampled), ("never", &never)] {
+        assert_eq!(got.registers, every.registers, "{label}");
+        assert!(got.state == every.state, "{label}: board state differs");
+        assert_eq!(got.accesses, every.accesses, "{label}");
+        assert_eq!(got.served, every.served, "{label}");
+        assert_eq!(got.left_out, every.left_out, "{label}");
+        assert_eq!((got.skips, got.full), (every.skips, every.full), "{label}");
+        assert_eq!(got.checkpoint, every.checkpoint, "{label}");
+        assert_eq!(
+            got.register_access_calls, every.register_access_calls,
+            "{label}"
+        );
+        assert_eq!(
+            got.published_fast_read_hits, every.published_fast_read_hits,
+            "{label}"
+        );
+    }
 }
