@@ -828,6 +828,20 @@ mod wiring_tests {
     use super::*;
     use fujimod_emulator_devices::test_host::recording::RecordingHost;
     #[test]
+    fn an_unwired_data_pin_can_fall_without_cutting_supply() {
+        let pins = Pins::shared();
+        let mut gpio = Gpio::new(0xff907000, pins.clone(), false, Vec::new()).unwrap();
+        let mut host = RecordingHost::default();
+        let mut cx = Cx::new(&mut host, 0, 0, 0);
+        let port9 = 0xff907000 + 9 * 0x40;
+        gpio.write(&mut cx, port9, 4, (1 << 20) | (1 << 4));
+        gpio.write(&mut cx, port9, 4, 1 << 20);
+        assert!(cx.refusal().is_none());
+        assert_eq!(gpio.read(&mut cx, port9, 4) & (1 << 4), 0);
+        assert!(host.irqs.is_empty());
+    }
+
+    #[test]
     fn releasing_the_latch_with_a_rail_powers_the_board_off_without_failing() {
         use fujimod_emulator_devices::power_supply::Supply;
         use fujimod_emulator_devices::test_host::TestHost;

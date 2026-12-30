@@ -4402,6 +4402,42 @@ mod completion_tests {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn gfx_gpio_does_not_inherit_an_unverified_supply_latch() {
+        use super::{catalog_dram, device_windows};
+        use fujimod_catalog_resolution::ResolvedConfiguration;
+
+        for (id, has_latch) in [("gfx100ii-251", false), ("xs20-330", true)] {
+            let resolved = ResolvedConfiguration::bundled(id).unwrap();
+            let windows = device_windows(&resolved, &catalog_dram(&resolved)).unwrap();
+            let gpio = windows.iter().find(|window| window.kind == "gpio").unwrap();
+            assert_eq!(gpio.base, 0xff90_7000, "{id}");
+            assert_eq!(gpio.options.contains_key("power_latch"), has_latch, "{id}");
+            assert!(gpio.options.contains_key("pad_model"), "{id}");
+        }
+    }
+
+    #[test]
+    fn gfx_power_controller_uses_its_declared_spi2_select() {
+        use super::{catalog_dram, device_windows};
+        use fujimod_catalog_resolution::ResolvedConfiguration;
+
+        let resolved = ResolvedConfiguration::bundled("gfx100ii-251").unwrap();
+        let windows = device_windows(&resolved, &catalog_dram(&resolved)).unwrap();
+        let spi = windows
+            .iter()
+            .find(|window| window.base == 0xff91_2000)
+            .unwrap();
+        let endpoints = spi.options["endpoints"].as_array().unwrap();
+        assert_eq!(endpoints.len(), 1);
+        let endpoint = endpoints[0].as_table().unwrap();
+        let select = endpoint["select"].as_table().unwrap();
+        assert_eq!(select["port"].as_integer(), Some(11));
+        assert_eq!(select["pin"].as_integer(), Some(6));
+        assert_eq!(select["active_high"].as_bool(), Some(true));
+        assert_eq!(endpoint["part"]["kind"].as_str(), Some("power-controller"));
+    }
+
+    #[test]
     fn companion_backend_uses_available_dynarmic_and_preserves_overrides() {
         use super::{RunCpuBackend, companion_backend};
 
