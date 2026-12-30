@@ -158,6 +158,8 @@ impl Prores {
     fn encode(&self, cx: &mut Cx<'_>) -> Result<u32, String> {
         let config = self.config()?;
         let (width, height) = (config.width, config.height);
+        // The registers hold up to 16383x8191: refuse before a picture is rendered.
+        prores::check_dimensions(width, height)?;
         let packed = (self.scene)(cx, width, height)
             .filter(|p| p.len() == width * height * 2)
             .ok_or("no scene picture, and the guest's 10-bit input is not modelled")?;
@@ -454,6 +456,40 @@ mod tests {
         assert!(h.irqs.iter().all(|(_, high)| !high));
         assert_eq!(p.next_deadline(0), None);
         open(&mut p, &mut h);
+    }
+
+    #[test]
+    fn a_size_the_codec_refuses_renders_and_writes_nothing() {
+        fn never(_: &Cx<'_>, width: usize, height: usize) -> Option<Vec<u8>> {
+            panic!("rendered {width}x{height}")
+        }
+        for (width, height) in [
+            (0, 0),
+            (14, 240),
+            (320, 15),
+            (321, 240),
+            (8194, 240),
+            (16382, 8191),
+        ] {
+            let (mut h, mut p) = (host(), Prores::new(IRQ, 1000, never).unwrap());
+            h.ram.fill(0xa5);
+            open(&mut p, &mut h);
+            assert_eq!(
+                write(&mut p, &mut h, DIMENSIONS, height << 16 | width),
+                None
+            );
+            h.irqs.clear();
+            assert_eq!(start(&mut p, &mut h), None);
+            h.now = p.next_deadline(h.now).unwrap();
+            let mut cx = Cx::new(&mut h, 0, 0, 0);
+            p.advance(&mut cx);
+            let refusal = format!("{:?}", cx.refusal().expect("refused"));
+            assert!(refusal.contains(&format!("{width}x{height}")), "{refusal}");
+            assert!(h.ram.iter().all(|byte| *byte == 0xa5));
+            assert_eq!(read(&mut p, &mut h, STATUS), 0);
+            assert_eq!(read(&mut p, &mut h, CODED_SIZE), 0);
+            assert!(h.irqs.iter().all(|(_, high)| !high));
+        }
     }
 
     #[test]

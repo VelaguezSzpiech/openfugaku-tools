@@ -274,12 +274,19 @@ fn slice(
     out
 }
 
+/// Refuses a picture size that [`encode`] does not code, so that a caller can
+/// ask before it prepares the planes.
+pub fn check_dimensions(width: usize, height: usize) -> Result<(), String> {
+    if !(16..=8192).contains(&width) || !(16..=8192).contains(&height) || !width.is_multiple_of(2) {
+        return Err(format!("ProRes 4:2:2 picture of {width}x{height}"));
+    }
+    Ok(())
+}
+
 /// The coded frame, from its size word on, as a QuickTime sample holds it.
 pub fn encode(config: &Config, picture: &Picture<'_>) -> Result<Vec<u8>, String> {
     let (width, height) = (config.width, config.height);
-    if !(16..=8192).contains(&width) || !(16..=8192).contains(&height) || width % 2 != 0 {
-        return Err(format!("ProRes 4:2:2 picture of {width}x{height}"));
-    }
+    check_dimensions(width, height)?;
     if picture.y.len() != width * height
         || picture.cb.len() != width * height / 2
         || picture.cr.len() != width * height / 2
@@ -521,5 +528,26 @@ mod tests {
             cr: &[],
         };
         assert!(encode(&config(Profile::Lt), &empty).is_err());
+    }
+
+    #[test]
+    fn the_size_check_holds_the_limits_of_the_encoder() {
+        for (width, height) in [(16, 16), (8192, 8192), (3840, 2160), (18, 17)] {
+            assert_eq!(check_dimensions(width, height), Ok(()), "{width}x{height}");
+        }
+        for (width, height) in [(14, 16), (16, 15), (17, 16), (8194, 16), (16, 8193), (0, 0)] {
+            let refusal = check_dimensions(width, height).unwrap_err();
+            let empty = Picture {
+                y: &[],
+                cb: &[],
+                cr: &[],
+            };
+            let config = Config {
+                width,
+                height,
+                ..config(Profile::Lt)
+            };
+            assert_eq!(encode(&config, &empty), Err(refusal));
+        }
     }
 }
