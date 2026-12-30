@@ -472,9 +472,10 @@ impl Settled {
                 .and_then(|period| period.parse().ok())
                 // Debug samples the check: a full recompute is O(interrupt
                 // state), and running it at every skip wedged debug runs on
-                // boards with a large GIC. FUJIMOD_VERIFY_SETTLED overrides
-                // the period (1 verifies every skip, 0 never).
-                .unwrap_or(if cfg!(debug_assertions) { 1024 } else { 0 }),
+                // boards with a large GIC. The period is prime so it does not
+                // alias periodic board activity. FUJIMOD_VERIFY_SETTLED
+                // overrides the period (1 verifies every skip, 0 never).
+                .unwrap_or(if cfg!(debug_assertions) { 1021 } else { 0 }),
             skipped: 0,
             skips: 0,
             full: 0,
