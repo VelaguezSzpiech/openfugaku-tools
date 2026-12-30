@@ -3868,6 +3868,7 @@ class HardwareCaptureColor(TypedDict, total=False):
     processing_cfa: Required[list[int]]
     radiometry: NotRequired[HardwareRadiometry | None]
     reference_white: Required[list[int]]
+    response_matrix: NotRequired[list[int] | None]
     sensor_cfa: Required[list[int]]
     sensor_image_area: Required[list[int]]
 
