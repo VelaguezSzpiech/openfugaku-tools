@@ -175,7 +175,7 @@ fn a_masked_disconnect_event_latches_without_raising_the_irq() {
     write(&mut model, &mut host, CORE + 0x48, 2, 0x4000);
     <UsbController as UsbPort>::cable_changed(&mut model, &mut host.cx(), false).unwrap();
     assert_eq!(read(&mut model, &mut host, CORE + 0x34, 2), 0x4000);
-    assert!(!host.effects.iter().any(|e| *e == Effect::Irq(84, true)));
+    assert!(!host.effects.contains(&Effect::Irq(84, true)));
     write(&mut model, &mut host, CORE + 0x48, 2, 0);
     assert_eq!(host.effects.last(), Some(&Effect::Irq(84, true)));
 }
