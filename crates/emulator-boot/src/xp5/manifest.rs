@@ -316,6 +316,30 @@ mod tests {
         }
     }
 
+    /// The DDR tables of X-H2 5.33 and X-H2S 7.30 list the same four regions, and movie mode uses
+    /// the ones above 4 GiB. X-H2 5.33 has all of them as RAM. The X-H2S alone leaves the first
+    /// 16 KiB at 0x180000000 to its bus drain.
+    #[test]
+    fn xh2_533_and_xh2s_730_declare_the_dram_regions_their_firmware_lists() {
+        for (firmware, last) in [("xh2-533", 0x1_8000_0000u64), ("xh2s-730", 0x1_8000_4000)] {
+            let state = BootState::for_firmware(firmware, None).unwrap();
+            for (base, end) in [
+                (0, 0x8000_0000),
+                (0x8000_0000, 0xf000_0000),
+                (0x1_0000_0000, 0x1_8000_0000),
+                (last, 0x2_0000_0000),
+            ] {
+                assert!(
+                    state
+                        .ram
+                        .iter()
+                        .any(|ram| ram.dram && ram.base <= base && end <= ram.base + ram.size),
+                    "{firmware}: no DRAM at {base:#x}..{end:#x}"
+                );
+            }
+        }
+    }
+
     #[test]
     fn viewfinder_writes_use_spi_mode_zero() {
         for firmware in ["xh2s-730", "xs20-330", "xt5-432"] {
