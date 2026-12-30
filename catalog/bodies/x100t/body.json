@@ -1288,7 +1288,7 @@
                       }
                     ],
                     "focus": {
-                      "infinity_position": -300,
+                      "infinity_position": -105,
                       "output": "lens_focus",
                       "steps_per_mm": 267.0
                     },
@@ -4195,7 +4195,7 @@
           }
         },
         "focus_axis": {
-          "infinity_position": -300,
+          "infinity_position": -105,
           "output": "lens_focus",
           "steps_per_mm": 267.0
         },
