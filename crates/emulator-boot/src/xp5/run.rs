@@ -590,6 +590,10 @@ impl RunHost {
                 excluded.push((preload.address, super::manifest::preload_length(preload)?));
             }
             let protected: Vec<u64> = callee_stubs.iter().map(|stub| stub.address).collect();
+            // Fail fast on the address-only placement checks: both inputs are fixed here, so
+            // a refusal at the ready word could not differ from a refusal now. The occupancy
+            // check stays in `place`: it reads guest memory, which changes in between.
+            loaded.check_placement_addresses(&excluded, &protected)?;
             // Placement is deferred to the load-ready word (see `step`): the guest's boot
             // overwrites the reservation before the mod attaches, so writing the payload here
             // would be clobbered before the immutable check reads it back.
@@ -1147,7 +1151,9 @@ impl RunHost {
             });
         post_mortem(&session.board, &run_directory, &dumps, &hashes);
         if let Some(state) = &fujimod {
-            let report = state.loaded.report(&mod_loader::BoardMachine(&session.board));
+            let report = state
+                .loaded
+                .report(&mod_loader::BoardMachine(&session.board));
             eprintln!("FUJIMOD XP5 mod status: {report}");
             if let Err(error) =
                 std::fs::write(run_directory.join("mod-status.json"), report.to_string())
