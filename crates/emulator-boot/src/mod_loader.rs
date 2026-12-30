@@ -1111,6 +1111,33 @@ mod tests {
         assert!(!m.placed && !m.attached());
     }
 
+    /// A snapshot saved after the attach restores the ready word, the hook words and the
+    /// arena. Resuming with the mod: the ready word already holds, but the sites hold the
+    /// hook, not the stock word — `advance` refuses at its original-instruction check,
+    /// before placement, and the write log stays empty. This is the `--load-snapshot`
+    /// with `--mod` case: the refusal is the snapshot-resume contract, tested here
+    /// because the CLI path restores guest memory before the mod prepares.
+    #[test]
+    fn advance_refuses_a_restored_non_stock_site_before_placing() {
+        let machine = Mock::default();
+        for site in [SITE, SECOND] {
+            machine.set(site, &NEW.to_le_bytes()); // the post-attach hook words
+        }
+        machine.set(READY, &1u32.to_le_bytes()); // the ready word already holds
+        machine.set(0x20_0000, &[0x5a; 128]); // the arena is not empty
+        let mut m = loaded();
+        let error = m.advance(&machine, 1, &[], &[]).unwrap_err();
+        assert!(
+            error.contains("differs from its original instruction"),
+            "{error}"
+        );
+        assert!(
+            machine.write_log().is_empty(),
+            "the refusal precedes every write"
+        );
+        assert!(!m.placed && !m.attached());
+    }
+
     /// `RunHost::open` runs exactly the two pure address checks at load, so a refusal there
     /// cannot differ from the refusal `place` produces at the ready word: the same inputs,
     /// address comparisons only, fixed when the run opens.
