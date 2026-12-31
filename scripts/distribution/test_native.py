@@ -248,15 +248,20 @@ def test_packages_use_the_host_profile_and_say_how_much_of_it(
     assert native.profile_status(selected).startswith("PGO not used: ")
 
 
+@pytest.mark.parametrize(
+    ("host", "prefix"), [(HOST, ""), ("aarch64-apple-darwin", "_")]
+)
 def test_counters_are_compared_with_the_newest_emulator_library(
-    toolchain: Path, monkeypatch: pytest.MonkeyPatch
+    toolchain: Path, monkeypatch: pytest.MonkeyPatch, host: str, prefix: str
 ) -> None:
+    detected = emulator_profiles.Toolchain(host, "rustc 1")
+    monkeypatch.setattr(emulator_profiles.Toolchain, "detect", lambda: detected)
     publish(monkeypatch, bundle(toolchain))
     tools = toolchain / "llvm"
     tools.mkdir()
     for name, output in (
         ("llvm-profdata", "Counters:\n  _Rrun:\n    Hash: 0x1\n  _Rold:\nTotal: 2"),
-        ("llvm-nm", "_Rrun\n_Rnew\n"),
+        ("llvm-nm", f"{prefix}_Rrun\n{prefix}_Rnew\n"),
     ):
         tool = tools / name
         tool.write_text(
