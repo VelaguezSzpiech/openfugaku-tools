@@ -173,6 +173,7 @@ pub const DEFAULT_HANDOFF_SPIN: std::time::Duration = std::time::Duration::from_
 /// waits for, so emulated behaviour is the same for every value. A longer
 /// spin answers sooner and occupies a host core while it waits; zero blocks
 /// at once. A host running several cameras on few cores wants it short.
+/// Hypervisor workers don't read it: they wait for [`DEFAULT_HANDOFF_SPIN`].
 #[derive(Clone)]
 pub struct HandoffSpin(Arc<std::sync::atomic::AtomicU64>);
 impl Default for HandoffSpin {

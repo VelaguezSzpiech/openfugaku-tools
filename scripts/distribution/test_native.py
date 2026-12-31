@@ -1,5 +1,6 @@
 import os
 import stat
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -254,6 +255,34 @@ def test_packages_use_the_host_profile_and_say_how_much_of_it(
         assert "trained with GCC 13" in status
     monkeypatch.setattr(native, "counted_functions", lambda _: (0, 9))
     assert native.profile_status(selected).startswith("PGO not used: ")
+
+
+def test_a_profile_that_names_few_functions_is_not_reported_as_used(
+    toolchain: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bundle(toolchain)
+    selected = native.cargo_build("linux-x64")
+    monkeypatch.setattr(native, "counted_functions", lambda _: (99, 1000))
+    status = native.profile_status(selected)
+    assert status.startswith("PGO partly used: only 99 of 1000 emulator functions")
+    monkeypatch.setattr(native, "counted_functions", lambda _: (100, 1000))
+    assert "only" not in native.profile_status(selected).partition("(")[0].split()
+
+
+def test_packages_are_built_when_the_functions_cannot_be_counted(
+    toolchain: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bundle(toolchain)
+    selected = native.cargo_build("linux-x64")
+    # No library where the count looks for it.
+    status = native.profile_status(selected)
+    assert status.startswith("PGO not checked: no emulator library")
+
+    def fail(_: native.CargoBuild) -> tuple[int, int]:
+        raise subprocess.CalledProcessError(1, "llvm-nm")
+
+    monkeypatch.setattr(native, "counted_functions", fail)
+    assert native.profile_status(selected).startswith("PGO not checked: ")
 
 
 def test_counters_are_compared_with_the_newest_emulator_library(

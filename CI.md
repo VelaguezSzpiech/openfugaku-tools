@@ -117,13 +117,16 @@ The Linux x86-64 wheel and commands are built with that host's
 [PGO bundle](crates/emulator/README.md#refresh-a-profile) when it matches the
 toolchain; `PROFILED_PLATFORMS` in `scripts/distribution/native.py` lists the
 platforms that do this. Without a usable bundle they get the plain release
-build. The job log says `PGO used`, `PGO partly used` or `PGO skipped` with the
-reason, and anything but `PGO used` is a warning on the run. It also counts the
-emulator functions that have a counter: rustc ignores a profile whose symbol
-names differ, and Cargo derives those names from crate features and Cargo
-profile settings, so a change to either in the package build needs a new look. Unicorn's C counters
-apply only with the major GCC version they were trained with, so train on the
-image the package job runs on.
+build. The job log says `PGO used`, `PGO partly used`, `PGO not used`, `PGO not checked`
+or `PGO skipped` with the reason, and anything but `PGO used` is a warning on
+the run. It also counts the emulator functions that have a counter: rustc
+ignores a profile whose symbol names differ, and Cargo derives those names from
+crate features, Cargo profile settings and the crate's dependencies. Adding,
+removing or updating a dependency below `fujimod-emulator` therefore also
+switches the Rust counters off. The packages stay correct and lose only the
+speed; [train the profile again](crates/emulator/README.md#refresh-a-profile)
+when the run warns about it. Unicorn's C counters apply only with the major GCC
+version they were trained with, so train on the image the package job runs on.
 
 The publisher verifies every uploaded digest before exposing the draft.
 Rerunning a published commit checks the existing release. GitHub Actions

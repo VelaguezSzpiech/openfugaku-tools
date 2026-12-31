@@ -37,6 +37,9 @@ PLATFORMS = {
 # Packages built with their host's PGO bundle. The arm64 hosts have bundles too;
 # add a platform here once its packages have been measured with one.
 PROFILED_PLATFORMS = frozenset({"linux-x64"})
+# The share of the emulator's functions that must have a counter. A new profile
+# reaches about 19 %; well below that, its names no longer fit this source.
+COUNTED_SHARE = 0.10
 
 
 @dataclass(frozen=True)
@@ -147,13 +150,19 @@ def profile_status(build: CargoBuild) -> str:
     """
     if build.profile is None:
         return f"PGO skipped: {build.reason}"
-    counted, functions = counted_functions(build)
+    try:
+        counted, functions = counted_functions(build)
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        # The packages are fine either way, only the report is missing.
+        return f"PGO not checked: {error}"
     if counted == 0:
         return (
             "PGO not used: the profile names none of the emulator's "
             f"{functions} functions; train it on this source and its features"
         )
     matched = f"{counted} of {functions} emulator functions have counters"
+    if counted < COUNTED_SHARE * functions:
+        return f"PGO partly used: only {matched}; train the profile again"
     unicorn = build.profile.unicorn
     if unicorn is None:
         return f"PGO partly used: Rust only, the bundle has no Unicorn counters ({matched})"
