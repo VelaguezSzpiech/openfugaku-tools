@@ -68,8 +68,10 @@ fn model_recipe(name: &str) -> Result<Value, String> {
         // Registers 0E, 08 and 20 are written back when POWER is turned on again
         // before the supply is cut. Their masks are the fields the body's own
         // table gives each register, the same as the X100T's. They retain what
-        // is written; what each field drives is not modeled.
-        "control_bus1" => serde_json::from_str::<Value>("{\"kind\":\"i2c\",\"options\":{\"base\":4294463552,\"irq\":102,\"modes\":[1,9],\"transfer_ticks\":4,\"profile\":\"usbcharge-disconnected-pwic-startup-tagged\",\"parts\":{\"kind\":\"secondary\",\"register_address\":10,\"pwic_address\":48,\"register_modes\":[9],\"pwic_modes\":[1],\"register_values\":[[2,0],[5,0],[12,0],[17,0],[19,0]],\"register_masks\":[[12,255],[17,255]],\"pwic_values\":[[1,0],[8,0],[14,0],[97,0],[32,128]],\"pwic_masks\":[[1,31],[8,119],[14,1],[97,16],[32,31]],\"pwic_read_prefixes\":[[32,[0,0,0]]],\"topology\":[48,114,10],\"connected\":false}},\"controllers\":[\"irq0\",\"irq1\"],\"cable\":\"usb_cable\",\"bridge\":null}").map_err(|e| e.to_string())?,
+        // is written; what each field drives is not modeled. The X70 waits for
+        // bit 7 in the last byte of a register 20 reply, and writes the register
+        // with that bit clear: the chip sets it.
+        "control_bus1" => serde_json::from_str::<Value>("{\"kind\":\"i2c\",\"options\":{\"base\":4294463552,\"irq\":102,\"modes\":[1,9],\"transfer_ticks\":4,\"profile\":\"usbcharge-disconnected-pwic-startup-tagged\",\"parts\":{\"kind\":\"secondary\",\"register_address\":10,\"pwic_address\":48,\"register_modes\":[9],\"pwic_modes\":[1],\"register_values\":[[2,0],[5,0],[12,0],[17,0],[19,0]],\"register_masks\":[[12,255],[17,255]],\"pwic_values\":[[1,0],[8,0],[14,0],[97,0],[32,128]],\"pwic_masks\":[[1,31],[8,119],[14,1],[97,16],[32,31]],\"pwic_reply_bits\":[[32,128]],\"pwic_read_prefixes\":[[32,[0,0,0]]],\"topology\":[48,114,10],\"connected\":false}},\"controllers\":[\"irq0\",\"irq1\"],\"cable\":\"usb_cable\",\"bridge\":null}").map_err(|e| e.to_string())?,
         "companion" => serde_json::from_str::<Value>("{\"kind\":\"fe80-processing\",\"transport\":{},\"options\":{\"irq\":88,\"pixels_per_tick\":64},\"frames\":\"live_image\",\"routes\":\"imaging_routes\"}").map_err(|e| e.to_string())?,
         // A RAW channel transfer completes 153,600 ticks (12.8 ms at 12 MHz) after
         // it starts, the post-wait interval of a stock X70 AF-S performance trace.
@@ -1917,6 +1919,7 @@ fn apply_cable_usb(
     parts["register_masks"] = json!(replies.register_write_masks);
     parts["pwic_values"] = json!(replies.pwic_values);
     parts["pwic_masks"] = json!(replies.pwic_write_masks);
+    parts["pwic_reply_bits"] = json!(replies.pwic_reply_bits.clone().unwrap_or_default());
     parts["pwic_read_prefixes"] = json!(prefixes);
     recipe["options"]["cable_connected"] = json!({"profile": bus.profile, "parts": parts});
     Ok(())

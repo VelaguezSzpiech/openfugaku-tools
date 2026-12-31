@@ -18,6 +18,10 @@ pub struct Contract {
     pub read_registers: Vec<u32>,
     pub register_masks: WordMap,
     pub pwic_masks: WordMap,
+    /// Bits the chip itself sets in every reply, such as a marker of a complete
+    /// one. A write leaves them set, whatever it holds for them.
+    #[serde(default)]
+    pub pwic_reply_bits: WordMap,
     pub pwic_read_prefixes: Vec<(u32, Vec<u8>)>,
     /// Further register targets on this bus. Only one
     /// register target is active; addressing another at the start of a
@@ -132,7 +136,9 @@ impl Registers {
     }
 
     fn secondary_field(&self, pwic: bool, register: u32, value: u32) -> Result<()> {
+        let mut value = value;
         let (registers, masks) = if pwic {
+            value |= self.secondary.pwic_reply_bits.get_or_zero(register);
             (&self.parts.pwic_registers, &self.secondary.pwic_masks)
         } else {
             (&self.parts.target_registers, &self.secondary.register_masks)
@@ -270,9 +276,10 @@ impl Registers {
                 }
                 (Phase::WritingData, 0xb) if self.parts.payload.len() == 2 => {
                     let register = u32::from(self.parts.payload[0]);
-                    let byte = self.parts.payload[1];
+                    let mut byte = self.parts.payload[1];
                     let pwic = self.parts.target == self.secondary.pwic_address;
                     if pwic {
+                        byte |= self.secondary.pwic_reply_bits.get_or_zero(register) as u8;
                         self.secondary_field(true, register, byte.into())?;
                     }
                     if !pwic && self.secondary.register_masks.get(register).is_none() {

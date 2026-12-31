@@ -113,6 +113,7 @@ fn pwic_capture_power_fields_retain_writes_and_require_completed_split_reads() {
         "parts":{"kind":"secondary","register_address":10,"pwic_address":48,
         "register_modes":[9],"pwic_modes":[1],"register_values":[[2,0]],
         "register_masks":[],"pwic_values":[[1,0xa0]],"pwic_masks":[[1,0x1f]],
+        "pwic_reply_bits":[[1,0x80]],
         "pwic_read_prefixes":[],"topology":[10,48],"connected":false}
     }))
     .unwrap();
@@ -175,6 +176,12 @@ fn pwic_capture_power_fields_retain_writes_and_require_completed_split_reads() {
         finish(&mut bus, &mut host);
         assert_eq!(read(&mut bus, &mut host), value);
     }
+    // The chip sets bit 7 of every reply, also after a write that clears it.
+    start(&mut bus, &mut host, 0x60);
+    byte(&mut bus, &mut host, 1);
+    byte(&mut bus, &mut host, 0x3b);
+    stop(&mut bus, &mut host);
+    assert_eq!(read(&mut bus, &mut host), 0xbb);
     start(&mut bus, &mut host, 0x60);
     let before = bus.save();
     assert!(

@@ -4249,6 +4249,7 @@ class HardwareSecondaryBusRegisters(TypedDict, total=False):
     pwic_address: Required[int]
     pwic_modes: Required[list[int]]
     pwic_read_prefixes: Required[list[tuple[int, str]]]
+    pwic_reply_bits: NotRequired[list[list[int]] | None]
     pwic_values: Required[list[list[int]]]
     pwic_write_masks: Required[list[list[int]]]
     register_address: Required[int]

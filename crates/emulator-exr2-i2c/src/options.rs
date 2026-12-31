@@ -63,6 +63,9 @@ pub struct Secondary {
     pub register_masks: WordMap,
     pub pwic_values: WordMap,
     pub pwic_masks: WordMap,
+    /// See secondary::Contract.
+    #[serde(default)]
+    pub pwic_reply_bits: WordMap,
     pub pwic_read_prefixes: Vec<(u32, Vec<u8>)>,
     pub topology: Option<Vec<u8>>,
     pub connected: Option<bool>,
@@ -259,6 +262,7 @@ impl Options {
                     register_masks,
                     pwic_values,
                     pwic_masks,
+                    pwic_reply_bits,
                     pwic_read_prefixes,
                     topology,
                     connected,
@@ -291,9 +295,19 @@ impl Options {
                     || register_address.is_some_and(|a| a >= 128)
                     || pwic_address.is_some_and(|a| a >= 128)
                     || register_address.is_some() && register_address == pwic_address
-                    || [&register_values, &register_masks, &pwic_values, &pwic_masks]
-                        .iter()
-                        .any(|m| !byte_map(m))
+                    || [
+                        &register_values,
+                        &register_masks,
+                        &pwic_values,
+                        &pwic_masks,
+                        &pwic_reply_bits,
+                    ]
+                    .iter()
+                    .any(|m| !byte_map(m))
+                    || pwic_reply_bits.items().any(|(r, bits)| {
+                        pwic_values.get(r).is_none_or(|v| v & bits != bits)
+                            || pwic_masks.get(r).is_some_and(|mask| mask & bits != 0)
+                    })
                     || register_masks
                         .items()
                         .any(|(r, _)| register_values.get(r).is_none())
@@ -320,6 +334,7 @@ impl Options {
                     read_registers: register_values.items().map(|(r, _)| r).collect(),
                     register_masks,
                     pwic_masks,
+                    pwic_reply_bits,
                     pwic_read_prefixes,
                     banks,
                     bridge_address: register_address,

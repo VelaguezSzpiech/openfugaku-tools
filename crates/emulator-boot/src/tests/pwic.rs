@@ -71,5 +71,6 @@ fn power_registers_restored_by_a_wake_are_declared() {
                     .contains(&json!([register, mask]))
             );
         }
+        assert_eq!(parts["pwic_reply_bits"], json!([[0x20, 0x80]]));
     }
 }

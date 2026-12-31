@@ -207,6 +207,10 @@ pub struct SecondaryBusRegisters {
     pub pwic_modes: Vec<u64>,
     /// Declared pwic read prefixes.
     pub pwic_read_prefixes: Vec<(u64, String)>,
+    /// Bits the power IC sets in every reply, each `[register, mask]`. A write
+    /// leaves them set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pwic_reply_bits: Option<Vec<Vec<u64>>>,
     /// Declared pwic values.
     pub pwic_values: Vec<Vec<u64>>,
     /// Declared pwic write masks.

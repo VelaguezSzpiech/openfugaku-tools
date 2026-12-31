@@ -20199,6 +20199,21 @@
           },
           "type": "array"
         },
+        "pwic_reply_bits": {
+          "description": "Bits the power IC sets in every reply, each `[register, mask]`. A write\nleaves them set.",
+          "items": {
+            "items": {
+              "format": "uint64",
+              "minimum": 0,
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "pwic_values": {
           "description": "Declared pwic values.",
           "items": {
