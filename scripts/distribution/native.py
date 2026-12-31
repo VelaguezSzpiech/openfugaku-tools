@@ -78,9 +78,9 @@ def cargo_build(target: str) -> CargoBuild:
     env = pgo.cargo_environment(profile.rust_flag, unicorn_profile_use=profile.unicorn)
     env["CARGO_ENCODED_RUSTFLAGS"] += "\x1f-Cstrip=symbols"
     return CargoBuild(
-        ["--profile", pgo.PROFILE, "--target", toolchain.host],
+        ["--profile", pgo.CARGO_PROFILE, "--target", toolchain.host],
         env,
-        cargo_target / toolchain.host / pgo.PROFILE,
+        cargo_target / toolchain.host / pgo.CARGO_PROFILE,
         profile,
         toolchain,
     )
@@ -110,7 +110,7 @@ def counted_functions(build: CargoBuild) -> tuple[int, int]:
     )
     if not libraries:
         raise ValueError(f"no emulator library in {build.directory}")
-    profdata = build.toolchain.profdata()
+    profdata = build.toolchain.tool("llvm-profdata")
     counters = subprocess.check_output(
         [
             str(profdata),
@@ -122,7 +122,7 @@ def counted_functions(build: CargoBuild) -> tuple[int, int]:
     )
     symbols = subprocess.check_output(
         [
-            str(profdata.with_name("llvm-nm")),
+            str(build.toolchain.tool("llvm-nm")),
             "--defined-only",
             "--format=just-symbols",
             str(libraries[-1]),
