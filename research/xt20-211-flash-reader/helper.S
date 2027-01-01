@@ -11,9 +11,9 @@ flash_reader:
     ldr  r12, literal
     blx  r12
     str  r0, [r4, #20]           @ result+4: status
-    ldm  r4, {r1, r2, r3, r12}   @ reload the request words
-    strd r2, [r4, #28]           @ result+12..16: source, size
-    str  r12, [r4, #36]          @ result+20: destination
+    ldmib r4, {r1, r2, r3}       @ reload {source, size, destination} from request+4..12 (4-byte aligned)
+    add  r12, r4, #28            @ r12 = result+12 (0x68005C, 4-byte aligned; avoids 4-mod-8 strd fault)
+    stmia r12, {r1, r2, r3}      @ result+12..20: source, size, destination
     ldr  r0, [r4, #24]           @ result+8: call counter
     add  r0, r0, #1
     str  r0, [r4, #24]
